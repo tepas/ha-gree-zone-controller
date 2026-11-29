@@ -112,6 +112,9 @@ def raws(slot):
 
 
 clock = [1000.0]
+# The real clock, for tests that have to wait: whichever test file is imported
+# first freezes time.monotonic for all of them.
+REAL_MONOTONIC = coord.time.monotonic
 coord.time.monotonic = lambda: clock[0]
 
 

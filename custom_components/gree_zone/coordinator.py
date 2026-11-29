@@ -24,6 +24,7 @@ from .const import (
     CONF_ZONES,
     DEFAULT_SETPOINT_MEMORY,
     DOMAIN,
+    MODE_AUTO,
     SCAN_INTERVAL_SECONDS,
     ZONE_COLS,
 )
@@ -122,6 +123,7 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         if (
             not self.memory_enabled
             or mode is None
+            or mode == MODE_AUTO          # the controller's own setpoints, not anyone's choice
             or self._held
             or now - self._mode_since < MODE_SETTLE_SECONDS
         ):
@@ -229,7 +231,9 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         """Switch mode and, with the memory on, recall that mode's zone setpoints."""
         current = (self.data or {}).get(self.ac_unit, {}).get("Mod")
         use_memory = self.memory_enabled and current is not None and mode != current
-        if use_memory and not self._held:
+        # Leaving Auto there is nothing of the user's to snapshot; entering it
+        # the controller takes the setpoints over, so none are sent.
+        if use_memory and current != MODE_AUTO and not self._held:
             # Snapshot the outgoing mode from a fresh read, in case a setpoint was
             # changed on the panel or app since the last poll.
             try:
@@ -241,13 +245,28 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                     for zone_mac, setpoint in setpoints.items():
                         self._remember(current, zone_mac, setpoint)
         await self.async_command(self.ac_unit, {"Pow": 1, "Mod": mode})
-        if not use_memory:
+        if not use_memory or mode == MODE_AUTO:
             return
         for zone in self.zones:
             stored = self.setpoint_memory.get(str(mode), {}).get(zone["mac"])
             if stored is not None and stored != self._setpoint_of(zone["mac"]):
                 # Both columns: the controller keeps an old bit otherwise.
                 await self.async_command(zone["mac"], dict(stored))
+
+    @property
+    def auto_mode(self) -> bool:
+        """The unit is running in Auto: the zone setpoints are the controller's."""
+        unit = (self.data or {}).get(self.ac_unit, {})
+        return unit.get("Pow") == 1 and unit.get("Mod") == MODE_AUTO
+
+    async def async_set_setpoint(self, zone_mac: str, values: dict[str, Any]) -> None:
+        """Set a zone's setpoint, which the controller only keeps outside Auto."""
+        if self.auto_mode:
+            raise HomeAssistantError(
+                "The zone controller sets the temperatures itself in Auto mode (it heats to "
+                "20 °C and cools to 25 °C). Choose Heat or Cool to set a zone's temperature."
+            )
+        await self.async_command(zone_mac, values)
 
     @property
     def temperature_unit(self) -> int | None:

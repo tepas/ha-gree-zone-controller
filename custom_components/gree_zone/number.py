@@ -66,4 +66,4 @@ class GreeZoneSetpoint(GreeZoneEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         raw, bit = from_unit(value, self.coordinator.temperature_unit)
         # Both columns: the controller keeps an old bit when only StTem is sent.
-        await self.coordinator.async_command(self.sub_mac, {"StTem": raw, "StFahFlg": bit})
+        await self.coordinator.async_set_setpoint(self.sub_mac, {"StTem": raw, "StFahFlg": bit})

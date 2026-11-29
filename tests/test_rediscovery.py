@@ -7,9 +7,10 @@ from pathlib import Path
 import sys
 import time
 
-REAL_MONOTONIC = time.monotonic
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_setpoint_memory as base  # noqa: E402  (stubs Home Assistant, freezes time.monotonic)
+
+REAL_MONOTONIC = base.REAL_MONOTONIC
 
 from gree_zone import api  # noqa: E402
 from gree_zone.const import GENERIC_KEY  # noqa: E402

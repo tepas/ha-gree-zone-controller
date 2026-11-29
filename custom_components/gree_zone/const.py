@@ -27,5 +27,10 @@ AC_COLS = ["Pow", "Mod", "WdSpd", "AllErr", "TemUnit"]
 # temperature.py for how StTem and its bit encode °C and °F.
 ZONE_COLS = ["Pow"]
 
+# Mod value of Auto. In Auto the controller sets the zone setpoints itself (it
+# heats to 20 °C and cools to 25 °C, going by the always-open zone) and
+# overwrites any setpoint it is sent.
+MODE_AUTO = 5
+
 # The AC unit is the sub-unit whose MAC ends in 00, the others are the zones.
 AC_UNIT_SUFFIX = "00"

@@ -17,7 +17,7 @@ its WiFi module is fragile. This integration handles all of that.
 | `climate` | AC power, mode (Cool / Heat / Dry / Fan / Auto) and fan speed (Auto, Low … High, Turbo in Cool/Heat). Attribute `setpoint_memory` shows the remembered per-mode setpoints, in the controller's unit. |
 | `switch` **System** | Whole-system power. Zones keep their own on/off setting while the system is off, exactly like the wall panel. |
 | `switch` per zone | Opens/closes the zone. Zones marked *always open* get no switch: turning them off is refused by the controller or shuts the whole system down. |
-| `number` per zone | Zone target temperature in the controller's unit: 16–30 °C in half degrees, or 61–86 °F. Home Assistant shows it in your own unit. The wall panel shows only whole degrees in °C, so it shows 18 for 18.5. |
+| `number` per zone | Zone target temperature in the controller's unit: 16–30 °C in half degrees, or 61–86 °F. Home Assistant shows it in your own unit. The wall panel shows only whole degrees in °C, so it shows 18 for 18.5. In **Auto** it cannot be set: the controller sets the temperatures itself (it heats to 20 °C and cools to 25 °C, going by the always-open zone) and would overwrite yours. |
 | `select` **Temperature unit** | °C or °F for the whole controller, wall panel included. |
 
 ### Per-mode setpoint memory
