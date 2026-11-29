@@ -3,10 +3,11 @@
   "name": "Gree Zone Controller",
   "codeowners": ["@Twintop"],
   "config_flow": true,
+  "dependencies": ["network"],
   "documentation": "https://github.com/Twintop/ha-gree-zone-controller",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Twintop/ha-gree-zone-controller/issues",
   "requirements": [],
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

@@ -46,8 +46,13 @@ class Err(Exception):
     pass
 
 
-for pkg in ("homeassistant", "homeassistant.helpers"):
+async def no_broadcast_addresses(hass):
+    return set()
+
+
+for pkg in ("homeassistant", "homeassistant.helpers", "homeassistant.components"):
     stub(pkg, __path__=[])
+stub("homeassistant.components.network", async_get_ipv4_broadcast_addresses=no_broadcast_addresses)
 stub("homeassistant.const", CONF_HOST="host")
 stub("homeassistant.config_entries", ConfigEntry=object)
 stub("homeassistant.core", HomeAssistant=object)

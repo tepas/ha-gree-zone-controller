@@ -6,14 +6,16 @@ import logging
 import time
 from typing import Any
 
+from homeassistant.components import network
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import GreeZoneClient, GreeZoneError
+from .api import GreeZoneClient, GreeZoneError, discover
 from .const import (
     AC_COLS,
     CONF_AC_UNIT,
@@ -154,8 +156,12 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         try:
             data = await self._poll()
         except GreeZoneError:
-            # A wrong key looks like silence. The key changes if the module is
-            # re-paired in the Gree+ app, so re-bind once and retry.
+            # Silence has two known causes. The module got a new IP address from
+            # DHCP (a router reboot does that): look for its MAC on the network
+            # and follow it. Or the key is wrong, which looks like silence too:
+            # the key changes if the module is re-paired in the Gree+ app, so
+            # re-bind once and retry.
+            await self._async_follow_new_address()
             try:
                 key = await self.client.bind()
                 data = await self._poll()
@@ -168,6 +174,24 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 )
         self._apply_held(data)
         return data
+
+    async def _async_follow_new_address(self) -> bool:
+        """Find the controller by its MAC; if its address changed, use and store it."""
+        try:
+            addresses = await network.async_get_ipv4_broadcast_addresses(self.hass)
+            found = await discover([str(address) for address in addresses])
+        except OSError as err:
+            _LOGGER.debug("Gree zone discovery failed: %s", err)
+            return False
+        host = found.get(self.client.mac)
+        if not host or host == self.client.host:
+            return False
+        _LOGGER.info("Gree zone controller moved from %s to %s", self.client.host, host)
+        self.client.host = host
+        self.hass.config_entries.async_update_entry(
+            self.entry, data={**self.entry.data, CONF_HOST: host}
+        )
+        return True
 
     def _apply_held(self, data: dict[str, dict[str, Any]]) -> None:
         now = time.monotonic()

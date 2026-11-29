@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections.abc import Iterable
 import json
 import logging
 from typing import Any
@@ -55,6 +56,41 @@ class _OneShot(asyncio.DatagramProtocol):
     def error_received(self, exc: Exception) -> None:
         if not self.reply.done():
             self.reply.set_exception(exc)
+
+
+class _Collector(asyncio.DatagramProtocol):
+    def __init__(self) -> None:
+        self.replies: list[tuple[bytes, str]] = []
+
+    def datagram_received(self, data: bytes, addr) -> None:
+        self.replies.append((data, addr[0]))
+
+
+async def discover(
+    broadcast_addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
+) -> dict[str, str]:
+    """Broadcast discovery, like the Gree+ app: {mac: ip} of every Gree device
+    that answers. Used to find a controller again after DHCP gave it a new address."""
+    loop = asyncio.get_running_loop()
+    transport, proto = await loop.create_datagram_endpoint(
+        _Collector, local_addr=("0.0.0.0", 0), allow_broadcast=True
+    )
+    try:
+        for address in broadcast_addresses:
+            try:
+                transport.sendto(b'{"t":"scan"}', (address, PORT))
+            except OSError as err:
+                _LOGGER.debug("Gree discovery could not send to %s: %s", address, err)
+        await asyncio.sleep(timeout)
+    finally:
+        transport.close()
+    found: dict[str, str] = {}
+    for data, ip in proto.replies:
+        try:
+            found[_decrypt(json.loads(data)["pack"], GENERIC_KEY)["mac"]] = ip
+        except (KeyError, TypeError, ValueError):
+            continue
+    return found
 
 
 class GreeZoneClient:
