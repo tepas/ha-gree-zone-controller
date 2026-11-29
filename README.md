@@ -67,7 +67,8 @@ normal. See [docs/PROTOCOL.md](docs/PROTOCOL.md#zone-airflow-and-whether-the-uni
    * **Manually:** copy `custom_components/gree_zone` into your Home Assistant
      `config/custom_components/` folder.
 3. **Settings → Devices & services → Add integration → Gree Zone Controller**,
-   enter the WiFi module's IP address, then name your zones and tick the
+   confirm the WiFi module's IP address (filled in when exactly one controller
+   is found on your network, otherwise type it), then name your zones and tick the
    always-open zone(s) (zone 1 by default).
 
 If the module's IP address changes (for example after a router reboot), the

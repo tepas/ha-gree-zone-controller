@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Gree Zone Controller",
-        "description": "IP address of the zone controller's WiFi module.",
+        "description": "IP address of the zone controller's WiFi module. It is filled in when exactly one controller was found on your network.",
         "data": { "host": "Host" }
       },
       "zones": {

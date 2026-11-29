@@ -1,17 +1,20 @@
-"""Config flow: discover the controller, bind, then name the zones. Options flow:
+"""Config flow: find the controller on the network to suggest its address, bind,
+then name the zones. Options flow:
 whether the zone setpoints are remembered per mode."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.components import network
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
 
-from .api import GreeZoneClient, GreeZoneError
+from .api import GreeZoneClient, GreeZoneError, discover_devices, pick_controller
 from .const import (
     AC_UNIT_SUFFIX,
     CONF_AC_UNIT,
@@ -24,6 +27,10 @@ from .const import (
 )
 
 CONF_ALWAYS_ON = "always_on"
+# Shorter than the coordinator's scan: the user is waiting for the form.
+DISCOVERY_TIMEOUT = 2.0
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class GreeZoneConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -38,10 +45,25 @@ class GreeZoneConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> GreeZoneOptionsFlow:
         return GreeZoneOptionsFlow()
 
+    async def _async_suggest_host(self) -> str | None:
+        """The address of the one controller on the network that is not set up yet."""
+        try:
+            addresses = await network.async_get_ipv4_broadcast_addresses(self.hass)
+            devices = await discover_devices(
+                [str(address) for address in addresses], DISCOVERY_TIMEOUT
+            )
+        except OSError as err:
+            _LOGGER.debug("Gree zone discovery failed: %s", err)
+            return None
+        configured = {entry.unique_id for entry in self._async_current_entries()}
+        return pick_controller(devices, configured)
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        # What the form starts with: what was typed, else the controller found.
+        suggested: str | None = None
         if user_input is not None:
-            host = user_input[CONF_HOST]
+            host = suggested = user_input[CONF_HOST]
             try:
                 client = GreeZoneClient(host)
                 info = await client.scan()
@@ -67,9 +89,14 @@ class GreeZoneConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_AC_UNIT: ac[0],
                     }
                     return await self.async_step_zones()
+        else:
+            suggested = await self._async_suggest_host()
+        host_field = (
+            vol.Required(CONF_HOST, default=suggested) if suggested else vol.Required(CONF_HOST)
+        )
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema({vol.Required(CONF_HOST): str}),
+            data_schema=vol.Schema({host_field: str}),
             errors=errors,
         )
 

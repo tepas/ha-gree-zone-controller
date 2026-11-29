@@ -88,9 +88,28 @@ async def coordinator_follows_the_module(found, expect_host):
     assert entry.data["key"] == "k" and entry.data["zones"]
 
 
+def setup_form_suggestion():
+    zone = {"mac": "gw", "subCnt": 5, "ip": "192.168.1.77"}
+    split = {"mac": "split", "ip": "192.168.1.9"}
+    pick = api.pick_controller
+    assert pick({"gw": zone}, set()) == "192.168.1.77"
+    # A split system on the same network does not get in the way of the gateway.
+    assert pick({"gw": zone, "split": split}, set()) == "192.168.1.77"
+    # Already set up, nothing found, or more than one to choose from: no suggestion.
+    assert pick({"gw": zone}, {"gw"}) is None
+    assert pick({}, set()) is None
+    assert pick({"gw": zone, "gw2": {**zone, "mac": "gw2", "ip": "192.168.1.78"}}, set()) is None
+    assert pick({"gw": zone, "gw2": {**zone, "mac": "gw2", "ip": "192.168.1.78"}}, {"gw"}) == "192.168.1.78"
+    # No gateway at all: a single unknown device is still suggested.
+    assert pick({"split": split}, set()) == "192.168.1.9"
+    assert pick({"split": {**split, "subCnt": "x"}}, set()) == "192.168.1.9"
+
+
 async def main():
     await discover_finds_the_module()
     print("1. broadcast scan returns {mac: ip}")
+    setup_form_suggestion()
+    print("1b. setup form suggests the one controller that is not set up yet")
     await coordinator_follows_the_module({"gw": "192.168.1.77", "other": "192.168.1.9"}, "192.168.1.77")
     print("2. new address followed and stored, polling resumes")
     await coordinator_follows_the_module({"other": "192.168.1.9"}, "192.168.1.50")

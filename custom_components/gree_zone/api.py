@@ -66,11 +66,11 @@ class _Collector(asyncio.DatagramProtocol):
         self.replies.append((data, addr[0]))
 
 
-async def discover(
+async def discover_devices(
     broadcast_addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
-) -> dict[str, str]:
-    """Broadcast discovery, like the Gree+ app: {mac: ip} of every Gree device
-    that answers. Used to find a controller again after DHCP gave it a new address."""
+) -> dict[str, dict[str, Any]]:
+    """Broadcast discovery, like the Gree+ app: {mac: info} of every Gree device
+    that answers. info is the device's scan reply (name, subCnt...) plus "ip"."""
     loop = asyncio.get_running_loop()
     transport, proto = await loop.create_datagram_endpoint(
         _Collector, local_addr=("0.0.0.0", 0), allow_broadcast=True
@@ -84,13 +84,44 @@ async def discover(
         await asyncio.sleep(timeout)
     finally:
         transport.close()
-    found: dict[str, str] = {}
+    found: dict[str, dict[str, Any]] = {}
     for data, ip in proto.replies:
         try:
-            found[_decrypt(json.loads(data)["pack"], GENERIC_KEY)["mac"]] = ip
+            info = _decrypt(json.loads(data)["pack"], GENERIC_KEY)
+            found[info["mac"]] = {**info, "ip": ip}
         except (KeyError, TypeError, ValueError):
             continue
     return found
+
+
+async def discover(
+    broadcast_addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
+) -> dict[str, str]:
+    """{mac: ip} of every Gree device that answers a broadcast scan. Used to find
+    a controller again after DHCP gave it a new address."""
+    devices = await discover_devices(broadcast_addresses, timeout)
+    return {mac: info["ip"] for mac, info in devices.items()}
+
+
+def pick_controller(devices: dict[str, dict[str, Any]], configured: set[str]) -> str | None:
+    """The address to suggest when adding a controller, or None if it is not clear.
+
+    Devices already set up are left out. A zone controller is a gateway and
+    reports sub-units (subCnt), a split system does not, so gateways win. Only
+    a single candidate is suggested: with several the user has to choose."""
+    candidates = {mac: info for mac, info in devices.items() if mac not in configured}
+
+    def sub_units(info: dict[str, Any]) -> int:
+        try:
+            return int(info.get("subCnt") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    gateways = {mac: info for mac, info in candidates.items() if sub_units(info) > 0}
+    pool = gateways or candidates
+    if len(pool) != 1:
+        return None
+    return next(iter(pool.values()))["ip"]
 
 
 class GreeZoneClient:
