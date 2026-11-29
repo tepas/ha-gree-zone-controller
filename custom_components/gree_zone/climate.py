@@ -54,6 +54,7 @@ class GreeZoneClimate(GreeZoneEntity, ClimateEntity):
     """Power, mode and fan speed of the ducted unit."""
 
     _attr_name = None  # use the device name
+    _attr_translation_key = "unit"  # names and icons for every fan speed
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.OFF, *MOD_TO_HVAC.values()]
     _attr_supported_features = (

@@ -4,14 +4,22 @@
       "user": {
         "title": "Gree Zone Controller",
         "description": "IP address of the zone controller's WiFi module. It is filled in when exactly one controller was found on your network.",
-        "data": { "host": "Host" }
+        "data": {
+          "host": "Host"
+        }
       },
       "zones": {
         "title": "Zones",
         "description": "Name each zone. Always-open zones get no on/off switch (turning them off is refused or shuts the whole system down).",
         "data": {
-          "zone_1": "Zone 1", "zone_2": "Zone 2", "zone_3": "Zone 3", "zone_4": "Zone 4",
-          "zone_5": "Zone 5", "zone_6": "Zone 6", "zone_7": "Zone 7", "zone_8": "Zone 8",
+          "zone_1": "Zone 1",
+          "zone_2": "Zone 2",
+          "zone_3": "Zone 3",
+          "zone_4": "Zone 4",
+          "zone_5": "Zone 5",
+          "zone_6": "Zone 6",
+          "zone_7": "Zone 7",
+          "zone_8": "Zone 8",
           "always_on": "Always-open zones"
         }
       }
@@ -20,7 +28,9 @@
       "cannot_connect": "Could not reach or bind to the controller.",
       "no_zones": "The controller did not report an AC unit and zones."
     },
-    "abort": { "already_configured": "This controller is already configured." }
+    "abort": {
+      "already_configured": "This controller is already configured."
+    }
   },
   "options": {
     "step": {
@@ -31,6 +41,25 @@
         },
         "data_description": {
           "setpoint_memory": "Like the wall panel: learn each zone's setpoint per mode, and set them again when you change the mode from Home Assistant. Off: a mode change leaves the zone setpoints as they are. What was learned is kept."
+        }
+      }
+    }
+  },
+  "entity": {
+    "climate": {
+      "unit": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "auto": "Auto",
+              "low": "Low",
+              "medium_low": "Medium low",
+              "medium": "Medium",
+              "medium_high": "Medium high",
+              "high": "High",
+              "turbo": "Turbo"
+            }
+          }
         }
       }
     }
