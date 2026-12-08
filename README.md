@@ -72,8 +72,9 @@ normal. See [docs/PROTOCOL.md](docs/PROTOCOL.md#zone-airflow-and-whether-the-uni
    always-open zone(s) (zone 1 by default).
 
 If the module's IP address changes (for example after a router reboot), the
-integration finds it again by its MAC with a broadcast scan and stores the new
-address. A fixed IP (DHCP reservation) is still the most reliable setup, and is
+integration finds it again by its MAC and stores the new address: with a
+broadcast scan first, then by scanning every address of the local network, as
+some modules do not answer the broadcast. A fixed IP (DHCP reservation) is still the most reliable setup, and is
 needed if Home Assistant is on a different subnet or VLAN from the module.
 
 ## Notes

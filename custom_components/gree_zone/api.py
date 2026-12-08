@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Iterable
+import ipaddress
 import json
 import logging
 from typing import Any
@@ -67,16 +68,17 @@ class _Collector(asyncio.DatagramProtocol):
 
 
 async def discover_devices(
-    broadcast_addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
+    addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
 ) -> dict[str, dict[str, Any]]:
-    """Broadcast discovery, like the Gree+ app: {mac: info} of every Gree device
-    that answers. info is the device's scan reply (name, subCnt...) plus "ip"."""
+    """Discovery, like the Gree+ app: {mac: info} of every Gree device that
+    answers a scan sent to these addresses, broadcast by default. info is the
+    device's scan reply (name, subCnt...) plus "ip"."""
     loop = asyncio.get_running_loop()
     transport, proto = await loop.create_datagram_endpoint(
         _Collector, local_addr=("0.0.0.0", 0), allow_broadcast=True
     )
     try:
-        for address in broadcast_addresses:
+        for address in addresses:
             try:
                 transport.sendto(b'{"t":"scan"}', (address, PORT))
             except OSError as err:
@@ -95,12 +97,32 @@ async def discover_devices(
 
 
 async def discover(
-    broadcast_addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
+    addresses: Iterable[str] = ("255.255.255.255",), timeout: float = 3.0
 ) -> dict[str, str]:
-    """{mac: ip} of every Gree device that answers a broadcast scan. Used to find
-    a controller again after DHCP gave it a new address."""
-    devices = await discover_devices(broadcast_addresses, timeout)
+    """{mac: ip} of every Gree device that answers a scan sent to these addresses
+    (broadcast or not). Used to find a controller again after DHCP gave it a new
+    address."""
+    devices = await discover_devices(addresses, timeout)
     return {mac: info["ip"] for mac, info in devices.items()}
+
+
+def sweep_addresses(interfaces: Iterable[str], limit: int = 1024) -> list[str]:
+    """Every host address of the given networks ("192.168.1.20/24"), to scan one
+    by one: some modules answer a scan sent to them but not a broadcast one.
+
+    A network of more than `limit` addresses is cut down to the /24 around the
+    given address. Anything that is not an IPv4 address is skipped."""
+    hosts: dict[str, None] = {}
+    for text in interfaces:
+        try:
+            interface = ipaddress.IPv4Interface(text)
+        except ValueError:
+            continue
+        net = interface.network
+        if net.num_addresses > limit:
+            net = ipaddress.IPv4Interface(f"{interface.ip}/24").network
+        hosts.update(dict.fromkeys(str(host) for host in net.hosts()))
+    return list(hosts)
 
 
 def pick_controller(devices: dict[str, dict[str, Any]], configured: set[str]) -> str | None:

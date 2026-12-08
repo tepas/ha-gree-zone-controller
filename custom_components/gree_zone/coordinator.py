@@ -15,7 +15,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import GreeZoneClient, GreeZoneError, discover
+from .api import GreeZoneClient, GreeZoneError, discover, sweep_addresses
 from .const import (
     AC_COLS,
     CONF_AC_UNIT,
@@ -35,6 +35,10 @@ _LOGGER = logging.getLogger(__name__)
 # old value meanwhile, so commanded values are held until confirmed (or expired).
 HOLD_SECONDS = 20
 CONFIRM_DELAY_SECONDS = 4
+
+# While the controller is silent and a broadcast scan does not find it, every
+# address of the local network is scanned, but not more often than this.
+SWEEP_INTERVAL_SECONDS = 60
 
 # The wall panel remembers zone setpoints per mode and recalls them when the mode
 # is changed on the panel; mode changes over WiFi skip that, so we keep our own
@@ -97,6 +101,7 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._store = _MemoryStore(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.setpoints")
         self._mode: int | None = None
         self._mode_since = 0.0
+        self._last_sweep: float | None = None
 
     async def async_load_memory(self) -> None:
         self.setpoint_memory = await self._store.async_load() or {}
@@ -182,6 +187,8 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         try:
             addresses = await network.async_get_ipv4_broadcast_addresses(self.hass)
             found = await discover([str(address) for address in addresses])
+            if self.client.mac not in found:
+                found = await self._async_sweep()
         except OSError as err:
             _LOGGER.debug("Gree zone discovery failed: %s", err)
             return False
@@ -194,6 +201,20 @@ class GreeZoneCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             self.entry, data={**self.entry.data, CONF_HOST: host}
         )
         return True
+
+    async def _async_sweep(self) -> dict[str, str]:
+        """Scan every address near the last known one and on Home Assistant's own
+        networks: the module can answer a scan sent to it and still ignore a
+        broadcast one (seen after a WiFi reset of an ME31-00/C13, V1.2.1)."""
+        now = time.monotonic()
+        if self._last_sweep is not None and now - self._last_sweep < SWEEP_INTERVAL_SECONDS:
+            return {}
+        self._last_sweep = now
+        interfaces = [f"{self.client.host}/24"]
+        for adapter in await network.async_get_adapters(self.hass):
+            if adapter["enabled"]:
+                interfaces += [f"{ip['address']}/{ip['network_prefix']}" for ip in adapter["ipv4"]]
+        return await discover(sweep_addresses(interfaces))
 
     def _apply_held(self, data: dict[str, dict[str, Any]]) -> None:
         now = time.monotonic()

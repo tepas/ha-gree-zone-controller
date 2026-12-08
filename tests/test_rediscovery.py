@@ -89,6 +89,44 @@ async def coordinator_follows_the_module(found, expect_host):
     assert entry.data["key"] == "k" and entry.data["zones"]
 
 
+async def coordinator_sweeps_when_broadcast_is_ignored():
+    entry = base.Entry()
+    entry.data = {**base.Entry.data, "host": "192.168.1.50"}
+    dev = MovedController()
+    calls = []
+
+    async def discover(addresses):
+        calls.append(addresses)
+        return {"gw": "192.168.1.77"} if "192.168.1.77" in addresses else {}
+
+    coord.discover = discover
+    c = coord.GreeZoneCoordinator(Hass(), entry, dev)
+    await c.async_request_refresh()
+    assert dev.host == entry.data["host"] == "192.168.1.77"
+    # Broadcast first, then one sweep of the local /24; the disabled adapter is left alone.
+    assert calls[0] == [] and len(calls) == 2
+    assert len(calls[1]) == 254 and not any(a.startswith("172.") for a in calls[1])
+
+    # Gone again: the sweep is not repeated on every failed poll.
+    dev.host = entry.data["host"] = "192.168.1.50"
+    for _ in range(2):
+        try:
+            await c.async_request_refresh()
+        except base.Err:
+            pass
+    assert len(calls) == 4 and calls[2] == calls[3] == []
+
+
+def sweep_address_list():
+    sweep = api.sweep_addresses
+    hosts = sweep(["192.168.1.50/24", "192.168.1.20/24"])
+    assert len(hosts) == 254 and hosts[0] == "192.168.1.1" and hosts[-1] == "192.168.1.254"
+    assert len(sweep(["192.168.1.50/24", "10.0.0.5/24"])) == 508
+    # A big network is cut down to the /24 around the address; names are skipped.
+    assert sweep(["10.1.2.3/8"])[0] == "10.1.2.1" and len(sweep(["10.1.2.3/8"])) == 254
+    assert sweep(["gree.local/24", ""]) == []
+
+
 def setup_form_suggestion():
     zone = {"mac": "gw", "subCnt": 5, "ip": "192.168.1.77"}
     split = {"mac": "split", "ip": "192.168.1.9"}
@@ -115,6 +153,9 @@ async def main():
     print("2. new address followed and stored, polling resumes")
     await coordinator_follows_the_module({"other": "192.168.1.9"}, "192.168.1.50")
     print("3. module not found: address kept, update fails as before")
+    sweep_address_list()
+    await coordinator_sweeps_when_broadcast_is_ignored()
+    print("4. broadcast ignored: found by scanning each address, at most once a minute")
 
 
 def test_rediscovery():

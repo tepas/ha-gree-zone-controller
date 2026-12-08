@@ -52,7 +52,18 @@ async def no_broadcast_addresses(hass):
 
 for pkg in ("homeassistant", "homeassistant.helpers", "homeassistant.components"):
     stub(pkg, __path__=[])
-stub("homeassistant.components.network", async_get_ipv4_broadcast_addresses=no_broadcast_addresses)
+async def one_adapter(hass):
+    return [
+        {"enabled": True, "ipv4": [{"address": "192.168.1.20", "network_prefix": 24}]},
+        {"enabled": False, "ipv4": [{"address": "172.30.32.1", "network_prefix": 23}]},
+    ]
+
+
+stub(
+    "homeassistant.components.network",
+    async_get_ipv4_broadcast_addresses=no_broadcast_addresses,
+    async_get_adapters=one_adapter,
+)
 stub("homeassistant.const", CONF_HOST="host")
 stub("homeassistant.config_entries", ConfigEntry=object)
 stub("homeassistant.core", HomeAssistant=object)
