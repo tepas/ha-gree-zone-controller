@@ -79,7 +79,9 @@ needed if Home Assistant is on a different subnet or VLAN from the module.
 
 ## Notes
 
-* Polls every 10 s with requests of at most 20 columns. **Larger requests make
+* Polls every 60 s with requests of at most 20 columns; a command sent from
+  Home Assistant is confirmed a few seconds later, so only changes made on the
+  panel or in the app take up to a minute to show. **Larger requests make
   the WiFi module drop them, and much larger ones reboot it** (it then takes a
   while to reconnect to Gree's cloud) — please keep that limit if you extend
   this.

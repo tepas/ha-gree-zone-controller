@@ -8,7 +8,10 @@ PORT = 7000
 GENERIC_KEY = b"a3K8Bx%2r8Y7#xDh"
 # The WiFi module drops (or reboots on) requests with much more than 20 columns.
 MAX_COLS_PER_REQUEST = 20
-SCAN_INTERVAL_SECONDS = 10
+# Trial since 2026-12-12 (was 10): the module kept dropping off WiFi and frequent
+# polling is a suspected cause. Commands are still confirmed a few seconds after
+# they are sent; only changes made on the panel or in the app show up later.
+SCAN_INTERVAL_SECONDS = 60
 
 CONF_MAC = "mac"
 CONF_KEY = "key"
